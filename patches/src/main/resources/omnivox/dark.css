@@ -78,13 +78,28 @@ navigation bar on the container role. */
   border-radius: 8px;
 }
 
-/* Form controls that the vendor leaves at the platform default. */
+/* Form controls that the vendor leaves at the platform default. A text field is drawn on
+   the surface behind it (Material 3 filled/outlined fields have one container, not two), so
+   the field itself is transparent: the vendor's search bar was showing a darker box inside
+   its own lighter one. */
 input,
-select,
 textarea {
+  background-color: transparent !important;
+  color: var(--ovx-text, #e6e0e9) !important;
+  border-color: var(--ovx-outline, #938f99) !important;
+}
+
+select {
   background-color: var(--ovx-surface, #211f26) !important;
   color: var(--ovx-text, #e6e0e9) !important;
   border-color: var(--ovx-outline, #938f99) !important;
+}
+
+/* The checkbox glyph is a dark sprite on transparency, drawn in a pseudo-element, so the
+   script cannot reach it and it has to be filtered here. */
+.checkbox::before,
+.checkbox::after {
+  filter: invert(1) hue-rotate(180deg) brightness(1.05);
 }
 
 input::placeholder,

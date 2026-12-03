@@ -611,6 +611,37 @@
 
   // --- one element ---------------------------------------------------------
 
+  // An icon tucked into background-image is a dark bitmap on transparency (the list's
+  // "Aller à la page 2" arrow is btnFlecheBas.png). A bitmap cannot be recoloured the way a
+  // mask can, so the element is inverted; its own label inverts with it, so the label colour
+  // is pre-inverted and lands back on the role colour.
+  function iconBitmap(image) {
+    var m = /url\(["']?([^"')]+)/i.exec(image);
+    if (!m) return false;
+    return /(btn|bouton|fleche|arrow|chevron|icone|icon|suivant|precedent|next|prev|plus|moins|close|fermer)/i.test(m[1]);
+  }
+
+  function preInvertLabel(el, cs) {
+    var original = parse(cs.color);
+    if (!original) return;
+    var target = parse(lightText(original));
+    if (!target) return;
+    el.style.setProperty('color',
+      'rgb(' + (255 - Math.round(target.r)) + ',' + (255 - Math.round(target.g)) + ','
+        + (255 - Math.round(target.b)) + ')', 'important');
+    try {
+      el.setAttribute('data-ovx-inverted-label', '1');
+    } catch (e) {}
+  }
+
+  function isPreInverted(el) {
+    try {
+      return el.getAttribute('data-ovx-inverted-label') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
   function paintElement(el, view) {
     var tag = el.tagName ? el.tagName.toUpperCase() : '';
     if (SKIP_TAGS[tag]) return 0;
@@ -692,8 +723,17 @@
       }
     }
 
+    // An icon bitmap with a label in the same element (the list's pagination arrow): invert
+    // the element and pre-invert the label so it comes back to its role colour.
+    if (bgImage !== 'none' && !/gradient/i.test(bgImage) && iconBitmap(bgImage)
+        && !alreadyInverted(cs)) {
+      el.style.setProperty('filter', INVERT, 'important');
+      preInvertLabel(el, cs);
+      changed = 1;
+    }
+
     var fg = parse(cs.color);
-    if (fg && fg.a > 0.05) {
+    if (fg && fg.a > 0.05 && !isPreInverted(el)) {
       // Dark text, muted text, and any strongly coloured text: the vendor's accent
       // headings, links and category labels carry meaning as a role, not as a hue.
       var fh = toHsl(fg);
