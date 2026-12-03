@@ -40,6 +40,20 @@ navigation bar on the container role. */
   background-color: var(--ovx-surface, #211f26) !important;
 }
 
+/* The page footer is the vendor's own credits block: the user's name and dossier
+   number, the college, the copyright and a logout link (Services carries its own
+   Déconnexion). It is not part of the content, and on a dark page it is a band of
+   small grey text. */
+#footerContent {
+  display: none !important;
+}
+
+/* The vendor's own theme picker: the app follows the system palette, so an in-app
+   colour override would fight it. */
+.smallitem[data-module^="ThemeCouleur"] {
+  display: none !important;
+}
+
 /* The SPA splash and the per-page loading mask are hardcoded #FFF with a
    background image. Keep the image, drop the white. */
 #divSplash,

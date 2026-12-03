@@ -123,6 +123,8 @@
     tertiary: rampRgb(A3, 80),
     tertiaryContainer: rampRgb(A3, 30),
     secondary: rampRgb(A2, 80),
+    secondaryContainer: rampRgb(A2, 30),
+    onSecondaryContainer: rampRgb(A2, 90),
     // The wallpaper palette carries no error ramp; these are Material's own
     // dark-scheme error values and are the same on every device.
     error: { r: 242, g: 184, b: 181, a: 1 },
@@ -275,13 +277,23 @@
     return MUTED;
   }
 
-  // The three places an icon can live, each with its own Material 3 role.
+  // The three places an icon can live, each with its own Material 3 role. The navigation
+  // bar's selected item is an indicator (secondary container) with its icon on it
+  // (on-secondary container), which is what the vendor's cyan bar and tint stand in for.
   function chromeRole(el) {
     for (var p = el.parentNode; p && p.nodeType === 1; p = p.parentNode) {
-      if (p.id === 'divFooter') return { color: R.primary, css: LINK };
-      if (p.id === 'divHeader') return { color: R.onSurface, css: TEXT };
+      if (p.id === 'divFooter') {
+        return {
+          color: R.onSecondaryContainer,
+          css: cssColor(R.onSecondaryContainer),
+          indicator: cssColor(R.secondaryContainer)
+        };
+      }
+      if (p.id === 'divHeader') {
+        return { color: R.onSurface, css: TEXT, indicator: LINK };
+      }
     }
-    return { color: R.onSurfaceVariant, css: MUTED };
+    return { color: R.onSurfaceVariant, css: MUTED, indicator: LINK };
   }
 
   // A gradient is a light surface when every visible colour stop is light.
@@ -302,28 +314,35 @@
   }
 
   // The other kind of gradient is the vendor's black scrim: a photograph fading into
-  // black under a card title. On a dark card that leaves a black band, so the scrim is
-  // rebuilt in the card's own container colour - same direction, same stops, same
-  // alphas, only the colour changes - and the photograph fades into the card instead
-  // of into black.
+  // black under a card title. The fade is what a flat dark card does not want, and black
+  // is not a surface, so the scrim is rebuilt with a hard edge instead: transparent until
+  // the stop where the vendor's own gradient became solid, then the card's container
+  // colour. The photograph stays whole, the title sits on the card body, and there is no
+  // visible gradient. Direction and stop position are kept.
   // Returns null when there is nothing to do, so a repaint never rewrites the value it
   // just wrote (which would re-trigger the observer forever).
   function scrimGradient(image, target) {
     var tokens = image.match(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g);
     if (!tokens || !tokens.length) return null;
-    var todo = false;
     for (var i = 0; i < tokens.length; i++) {
-      var c = parse(tokens[i]);
-      if (!c) return null;
-      if (lum(c) > 0.2) return null;      // not a black scrim
-      if (!sameColor(c, target)) todo = true;
+      var probe = parse(tokens[i]);
+      if (!probe || lum(probe) > 0.2) return null;   // not a black scrim
     }
-    if (!todo) return null;
-    var rgb = Math.round(target.r) + ',' + Math.round(target.g) + ',' + Math.round(target.b);
-    return image.replace(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g, function (token) {
-      var c = parse(token);
-      return 'rgba(' + rgb + ',' + (c ? c.a : 1) + ')';
-    });
+    var token = /rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g;
+    var m, end = 0, first = -1;
+    while ((m = token.exec(image)) !== null) {
+      if (first < 0) first = m.index;
+      end = m.index + m[0].length;
+    }
+    if (first < 0) return null;
+    // "linear-gradient(" plus any direction, kept as it is.
+    var head = image.slice(0, first);
+    var pos = /(\d+(?:\.\d+)?)%/.exec(image.slice(end));
+    var cut = pos ? parseFloat(pos[1]) : 70;
+    var clear = 'rgba(' + Math.round(target.r) + ',' + Math.round(target.g) + ','
+      + Math.round(target.b) + ',0)';
+    var solid = cssColor(target);
+    return head + clear + ' 0%, ' + clear + ' ' + cut + '%, ' + solid + ' ' + cut + '%)';
   }
 
   var SKIP_TAGS = {
@@ -456,6 +475,12 @@
   }
 
   function imgShouldInvert(img) {
+    // A server-rendered chart (Léa's notes: GraphiqueEvolutionEtudiant.ovx) is a bitmap of
+    // a white sheet with coloured lines and labels: it is light by luminance, so the sample
+    // below would leave it white. Inverting it puts the sheet on the dark surface and the
+    // hue rotation keeps the series colour.
+    var src = (img.currentSrc || img.src || '').toLowerCase();
+    if (/graphi/.test(src)) return true;
     var s = imgStats(img);
     if (s) return s.lum < 0.42 && s.sat < 0.25;
     // Not decoded yet, or the canvas refused the pixels. The name is the only signal left,
@@ -570,9 +595,11 @@
       // #01CBFF) sits just under the light threshold, so testing luminance alone left
       // it cyan. An accent border is a selected state, so it takes primary; a light
       // neutral one is an outline.
-      if (sameColor(bc, R.primary) || sameColor(bc, R.outlineVariant)) continue;
+      if (sameColor(bc, R.primary) || sameColor(bc, R.secondaryContainer)
+          || sameColor(bc, R.outlineVariant)) continue;
       if (toHsl(bc).s > 0.35) {
-        el.style.setProperty('border-' + sides[s].toLowerCase() + '-color', LINK, 'important');
+        el.style.setProperty('border-' + sides[s].toLowerCase() + '-color',
+          chromeRole(el).indicator, 'important');
       } else if (lum(bc) > 0.5) {
         el.style.setProperty('border-' + sides[s].toLowerCase() + '-color', BORDER, 'important');
       }
@@ -640,10 +667,35 @@
     if (!d || !d.documentElement) {
       return 0;
     }
-    stripAttributes(d);
-    var n = paintSubtree(d.documentElement);
+    // A frame the SPA creates after onPageFinished never gets the stylesheet the Java side
+    // adds per document, and a legacy page inside it paints its own html/body with no
+    // background, so the frame's default white shows through. The document is same-origin,
+    // so the parent's stylesheet is copied into it; the palette custom properties travel
+    // with it.
+    ensureFrameStyle(d);
+    paintDocument(d);
+    // A frame is a block inside a themed card, so its own canvas would read as a band of a
+    // different tone (the notes page: a dark strip under the chart). The frame's background
+    // and the iframe element's own white are made transparent, and the card behind shows
+    // through.
+    try {
+      d.documentElement.style.setProperty('--ovx-bg', 'transparent');
+      el.style.setProperty('background-color', 'transparent', 'important');
+    } catch (e) {}
     watchDoc(d);
-    return n;
+    return 1;
+  }
+
+  function ensureFrameStyle(d) {
+    try {
+      if (d.getElementById('omnivox-dark-style')) return;
+      var source = document.getElementById('omnivox-dark-style');
+      if (!source) return;
+      var style = d.createElement('style');
+      style.id = 'omnivox-dark-style';
+      style.textContent = source.textContent;
+      (d.head || d.documentElement).appendChild(style);
+    } catch (e) {}
   }
 
   function paintSubtree(root) {
