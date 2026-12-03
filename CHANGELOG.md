@@ -1,3 +1,10 @@
+## [1.0.1](https://github.com/z0xca/morphe-patches/compare/v1.0.0...v1.0.1) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* do not create a values file for a locale the APK does not ship ([123624d](https://github.com/z0xca/morphe-patches/commit/123624d37abd3ba712cb404ca75008d861663fff))
+* drop the stray brace that broke the build ([a763693](https://github.com/z0xca/morphe-patches/commit/a763693f2f80930f65692d71c03119ad19f122f4))
+
 ## 1.0.0 (2026-12-03)
 
 ### ✨ New Features
