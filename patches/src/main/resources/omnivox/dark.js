@@ -344,29 +344,75 @@
     var solid = cssColor(target);
 
     // A photograph that fills its box (the front page's leading article) has its title
-    // over the picture, so a hard edge would cut the text. It keeps a scrim, in the
-    // palette's colour instead of the vendor's black, which is what keeps white text
-    // legible on a bright photo.
-    if (photoFraction(el) >= 0.9) {
+    // over the picture, so a hard edge would crop the picture and cut the text. It keeps a
+    // scrim, in the palette's colour instead of the vendor's black, which is what keeps
+    // white text legible on a bright photo.
+    var layout = photoLayout(el);
+    if (layout.photo >= 0.9) {
       return head + clear + ' 0%, rgba(' + tint + ',0.45) 55%, rgba(' + tint + ',0.9) 100%)';
     }
-    // A card with the photograph above the title: the body starts where the photograph
-    // ends, so there is no fade across the image and no band over the text.
-    var frac = photoFraction(el);
-    var at = frac > 0.05 ? Math.round(frac * 1000) / 10 : cut;
+    // A card with the photograph above the text the vendor printed over its lower edge
+    // (a long title): the body starts just above that text, never on top of it.
+    var at = layout.photo > 0.05 ? layout.photo * 100 : cut;
+    if (layout.title > 0 && layout.title * 100 - 1 < at) at = layout.title * 100 - 1;
+    at = Math.round(Math.max(0, at) * 10) / 10;
     return head + clear + ' 0%, ' + clear + ' ' + at + '%, ' + solid + ' ' + at + '%)';
   }
 
-  // How much of the element the photograph beside it covers: 1 for a full-bleed
-  // picture, about 0.7 for the "image on top, title below" card.
-  function photoFraction(el) {
+  // How much of the element the photograph beside it covers (1 for a full-bleed picture,
+  // about 0.7 for "image on top, title below"), and where the first line of text starts.
+  // The photograph may be wrapped in a div of its own (.imgWrapper), so siblings are
+  // searched one level down as well.
+  function photoLayout(el) {
     var h = el.offsetHeight;
-    if (!h || !el.parentNode) return 0;
-    var best = 0;
-    for (var c = el.parentNode.firstElementChild; c; c = c.nextElementSibling) {
-      if (c.tagName === 'IMG' && c.offsetHeight > best) best = c.offsetHeight;
+    var out = { photo: 0, title: 0 };
+    if (!h) return out;
+    var box = el.getBoundingClientRect();
+    var imgs = photoImages(el);
+    for (var p = 0; p < imgs.length; p++) {
+      var ih = imgs[p].getBoundingClientRect().height;
+      if (ih > out.photo * h) out.photo = ih / h;
     }
-    return best / h;
+    var nodes = el.querySelectorAll('*');
+    for (var i = 0; i < nodes.length && i < 200; i++) {
+      var n = nodes[i];
+      if (!n.firstChild || n.firstChild.nodeType !== 3) continue; // only leaf text
+      if (!/\S/.test(n.textContent || '')) continue;
+      var r = n.getBoundingClientRect();
+      if (r.height <= 0) continue;
+      var top = (r.top - box.top) / h;
+      if (top >= 0 && (out.title === 0 || top < out.title)) out.title = top;
+    }
+    return out;
+  }
+
+  // Every image the element is drawn over: its siblings, plus one level inside them.
+  function photoImages(el) {
+    var out = [];
+    if (!el.parentNode) return out;
+    for (var c = el.parentNode.firstElementChild; c; c = c.nextElementSibling) {
+      if (c === el) continue;
+      if (c.tagName === 'IMG') {
+        out.push(c);
+      } else if (c.querySelectorAll) {
+        var inner = c.querySelectorAll('img');
+        for (var i = 0; i < inner.length && i < 6; i++) out.push(inner[i]);
+      }
+    }
+    return out;
+  }
+
+  // The photograph's own rounded bottom corners were hidden by the vendor's gradient; with
+  // a flat body they show as a separate tile, so they are squared off.
+  function squarePhotoBottom(el) {
+    var imgs = photoImages(el);
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i];
+      var cs = window.getComputedStyle(img);
+      if (cs.borderBottomLeftRadius === '0px' && cs.borderBottomRightRadius === '0px') continue;
+      img.style.setProperty('border-bottom-left-radius', '0', 'important');
+      img.style.setProperty('border-bottom-right-radius', '0', 'important');
+    }
   }
 
   var SKIP_TAGS = {
@@ -597,6 +643,7 @@
         var scrim = scrimGradient(bgImage, scrimTarget(card, bg), el);
         if (scrim) {
           el.style.setProperty('background-image', scrim, 'important');
+          squarePhotoBottom(el);
           changed = 1;
         }
       }
