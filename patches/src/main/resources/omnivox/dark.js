@@ -174,6 +174,44 @@
 
   var INVERT = 'invert(1) hue-rotate(180deg) brightness(1.05)';
 
+  // --- placeholder avatars -------------------------------------------------
+  // A member without a profile photo gets the vendor's default tile: a bright
+  // blue silhouette on a light blue square. Blue is an accent in this theme, so
+  // a missing photo must not read as one. The tile carries no photograph, so it
+  // is treated as artwork: desaturated and inverted into a dark grey tile with a
+  // grey silhouette, the same value steps the theme uses for raised surfaces.
+  // The tile keeps its box, so the vendor's float-and-margin row layout does not
+  // move and rows with and without a photo stay aligned.
+  var AVATAR_PLACEHOLDER = 'grayscale(1) invert(1) brightness(1.7)';
+
+  // Images this script painted as a placeholder, so a node the vendor reuses can be
+  // given back to the vendor when it stops being one (the photo overlay copies a row's
+  // data-src onto its own image and is never rebuilt).
+  var avatarPainted = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  function isPlaceholderAvatar(img) {
+    var fallback;
+    try {
+      fallback = img.getAttribute('data-default-image');
+    } catch (e) {
+      return false;
+    }
+    if (!fallback) return false;
+    // The SPA points data-src at the fallback itself when the sender has no
+    // photo, and at GetPhotoEtudiant when they do.
+    var wanted = img.getAttribute('data-src');
+    return !wanted || wanted === fallback;
+  }
+
+  function unpaintAvatar(img) {
+    if (!avatarPainted || !avatarPainted.has(img)) return 0;
+    avatarPainted.delete(img);
+    if (img.style.getPropertyValue('filter') === AVATAR_PLACEHOLDER) {
+      img.style.removeProperty('filter');
+    }
+    return 1;
+  }
+
   function alreadyInverted(cs) {
     return /invert\(/.test(cs.filter || 'none');
   }
@@ -324,7 +362,19 @@
     } catch (e) {
       return 0;
     }
-    if (!cs || alreadyInverted(cs)) return 0;
+    if (!cs) return 0;
+
+    if (tag === 'IMG') {
+      if (isPlaceholderAvatar(el)) {
+        if (avatarPainted) avatarPainted.add(el);
+        if (/grayscale\(/.test(cs.filter || 'none')) return 0;
+        el.style.setProperty('filter', AVATAR_PLACEHOLDER, 'important');
+        return 1;
+      }
+      if (unpaintAvatar(el)) return 1;
+    }
+
+    if (alreadyInverted(cs)) return 0;
     if (tag === 'SVG' ? svgIsMonochromeDark(el, view) : imgShouldInvert(el)) {
       el.style.setProperty('filter', INVERT, 'important');
       return 1;
@@ -463,7 +513,7 @@
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['style', 'class', 'bgcolor', 'text', 'src'],
+        attributeFilter: ['style', 'class', 'bgcolor', 'text', 'src', 'data-src'],
       });
     } catch (e) {
       /* older WebView: the settled pass still covers the first render */
