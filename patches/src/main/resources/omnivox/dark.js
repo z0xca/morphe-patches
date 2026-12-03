@@ -196,6 +196,20 @@
     return { h: h, s: s, l: l };
   }
 
+  // A shadow the vendor drew for a white page is grey (#999 on the Actualités cards)
+  // and reads as a glow around the card once the page is dark. Material 3 dark
+  // elevates with tone, not with shadow, so a shadow that is not dark is dropped.
+  function shadowIsLight(shadow) {
+    var tokens = shadow.match(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g);
+    // No colour at all means currentColor, which the theme has already made light.
+    if (!tokens || !tokens.length) return true;
+    for (var i = 0; i < tokens.length; i++) {
+      var c = parse(tokens[i]);
+      if (!c || lum(c) > 0.25) return true;
+    }
+    return false;
+  }
+
   // A light surface becomes a Material 3 one, and the vendor's hierarchy is kept
   // by keeping its direction: the lighter the original, the higher the container
   // step. The white card is the raised container, the page background sits on the
@@ -453,6 +467,12 @@
     var changed = 0;
     var bg = parse(cs.backgroundColor);
     var bgImage = cs.backgroundImage || 'none';
+    var shadow = cs.boxShadow;
+
+    if (shadow && shadow !== 'none' && shadowIsLight(shadow)) {
+      el.style.setProperty('box-shadow', 'none', 'important');
+      changed = 1;
+    }
 
     if (bg && bg.a > 0.05 && isThemedSurface(bg)) {
       el.style.setProperty('background-color', darkSurface(bg), 'important');
