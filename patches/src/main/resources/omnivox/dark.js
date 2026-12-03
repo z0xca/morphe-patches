@@ -112,6 +112,7 @@
     bg: rampRgb(N1, 6),
     surface: rampRgb(N1, 12),
     surfaceHigh: rampRgb(N1, 17),
+    surfaceHighest: rampRgb(N1, 22),
     onSurface: rampRgb(N1, 90),
     onSurfaceVariant: rampRgb(N2, 80),
     outline: rampRgb(N2, 50),
@@ -194,6 +195,15 @@
       h *= 60;
     }
     return { h: h, s: s, l: l };
+  }
+
+  // Where a scrim should end: the element's own surface if it has an opaque one, the
+  // filled-card tone when the vendor raised this element with a shadow, and the plain
+  // container role otherwise. Computed from the value before this pass, so the second
+  // pass sees the tone the first pass wrote and leaves it alone.
+  function scrimTarget(card, bg) {
+    if (bg && bg.a > 0.9) return bg;
+    return card ? R.surfaceHighest : R.surface;
   }
 
   // A shadow the vendor drew for a white page is grey (#999 on the Actualités cards)
@@ -292,11 +302,12 @@
 
   // The other kind of gradient is the vendor's black scrim: a photograph fading into
   // black under a card title. On a dark card that leaves a black band, so the scrim is
-  // rebuilt in the surface colour - same direction, same stops, same alphas, only the
-  // colour changes - and the photograph fades into the card instead of into black.
+  // rebuilt in the card's own container colour - same direction, same stops, same
+  // alphas, only the colour changes - and the photograph fades into the card instead
+  // of into black.
   // Returns null when there is nothing to do, so a repaint never rewrites the value it
   // just wrote (which would re-trigger the observer forever).
-  function scrimGradient(image) {
+  function scrimGradient(image, target) {
     var tokens = image.match(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g);
     if (!tokens || !tokens.length) return null;
     var todo = false;
@@ -304,10 +315,10 @@
       var c = parse(tokens[i]);
       if (!c) return null;
       if (lum(c) > 0.2) return null;      // not a black scrim
-      if (!sameColor(c, R.surface)) todo = true;
+      if (!sameColor(c, target)) todo = true;
     }
     if (!todo) return null;
-    var rgb = Math.round(R.surface.r) + ',' + Math.round(R.surface.g) + ',' + Math.round(R.surface.b);
+    var rgb = Math.round(target.r) + ',' + Math.round(target.g) + ',' + Math.round(target.b);
     return image.replace(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g, function (token) {
       var c = parse(token);
       return 'rgba(' + rgb + ',' + (c ? c.a : 1) + ')';
@@ -492,9 +503,27 @@
     var bg = parse(cs.backgroundColor);
     var bgImage = cs.backgroundImage || 'none';
     var shadow = cs.boxShadow;
-
-    if (shadow && shadow !== 'none' && shadowIsLight(shadow)) {
+    // Material 3 depicts elevation with a tone step, not a shadow. An element the vendor
+    // raised with a drop shadow is a filled card: it loses the shadow and its body takes
+    // the highest container tone, so it reads as its own surface on a page whose
+    // container tone is the one below it. Remembered on the element, because the shadow
+    // is gone from the second pass on and the scrim must not fall back to the page tone.
+    var card = false;
+    try {
+      card = el.getAttribute('data-ovx-card') === '1';
+    } catch (e) {}
+    if (!card && shadow && shadow !== 'none' && shadowIsLight(shadow)) {
+      card = true;
+      try {
+        el.setAttribute('data-ovx-card', '1');
+      } catch (e) {}
       el.style.setProperty('box-shadow', 'none', 'important');
+      changed = 1;
+    }
+    // A card whose body is a photograph scrim gets its tone from the scrim's opaque end;
+    // painting it here would cover the photograph, which sits in a sibling below.
+    if (card && !/gradient/i.test(bgImage)) {
+      el.style.setProperty('background-color', cssColor(R.surfaceHighest), 'important');
       changed = 1;
     }
 
@@ -504,14 +533,15 @@
     }
 
     // A light gradient is a light surface, so it is removed. A black scrim is the
-    // vendor's photograph fade, so it is repainted in the surface colour instead.
+    // vendor's photograph fade, so it is repainted in the container colour of the card
+    // it fades into (the filled-card tone when the vendor raised it with a shadow).
     if (bgImage !== 'none' && /gradient/i.test(bgImage)) {
       if (gradientIsLight(bgImage)) {
         el.style.setProperty('background-image', 'none', 'important');
         el.style.setProperty('background-color', PANEL, 'important');
         changed = 1;
       } else {
-        var scrim = scrimGradient(bgImage);
+        var scrim = scrimGradient(bgImage, scrimTarget(card, bg));
         if (scrim) {
           el.style.setProperty('background-image', scrim, 'important');
           changed = 1;
