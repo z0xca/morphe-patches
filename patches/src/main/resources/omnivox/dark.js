@@ -290,6 +290,30 @@
     return light > 0 && dark === 0;
   }
 
+  // The other kind of gradient is the vendor's black scrim: a photograph fading into
+  // black under a card title. On a dark card that leaves a black band, so the scrim is
+  // rebuilt in the surface colour - same direction, same stops, same alphas, only the
+  // colour changes - and the photograph fades into the card instead of into black.
+  // Returns null when there is nothing to do, so a repaint never rewrites the value it
+  // just wrote (which would re-trigger the observer forever).
+  function scrimGradient(image) {
+    var tokens = image.match(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g);
+    if (!tokens || !tokens.length) return null;
+    var todo = false;
+    for (var i = 0; i < tokens.length; i++) {
+      var c = parse(tokens[i]);
+      if (!c) return null;
+      if (lum(c) > 0.2) return null;      // not a black scrim
+      if (!sameColor(c, R.surface)) todo = true;
+    }
+    if (!todo) return null;
+    var rgb = Math.round(R.surface.r) + ',' + Math.round(R.surface.g) + ',' + Math.round(R.surface.b);
+    return image.replace(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g, function (token) {
+      var c = parse(token);
+      return 'rgba(' + rgb + ',' + (c ? c.a : 1) + ')';
+    });
+  }
+
   var SKIP_TAGS = {
     HTML: 1, HEAD: 1, SCRIPT: 1, STYLE: 1, LINK: 1, META: 1, TITLE: 1,
     IMG: 1, VIDEO: 1, CANVAS: 1, IFRAME: 1, OBJECT: 1, EMBED: 1,
@@ -479,11 +503,20 @@
       changed = 1;
     }
 
-    // a light gradient is a light surface; photos and sprites are not
-    if (bgImage !== 'none' && /gradient/i.test(bgImage) && gradientIsLight(bgImage)) {
-      el.style.setProperty('background-image', 'none', 'important');
-      el.style.setProperty('background-color', PANEL, 'important');
-      changed = 1;
+    // A light gradient is a light surface, so it is removed. A black scrim is the
+    // vendor's photograph fade, so it is repainted in the surface colour instead.
+    if (bgImage !== 'none' && /gradient/i.test(bgImage)) {
+      if (gradientIsLight(bgImage)) {
+        el.style.setProperty('background-image', 'none', 'important');
+        el.style.setProperty('background-color', PANEL, 'important');
+        changed = 1;
+      } else {
+        var scrim = scrimGradient(bgImage);
+        if (scrim) {
+          el.style.setProperty('background-image', scrim, 'important');
+          changed = 1;
+        }
+      }
     }
 
     var fg = parse(cs.color);
