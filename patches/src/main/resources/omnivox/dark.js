@@ -359,6 +359,10 @@
   // pixels are dark and flat (sampled on a canvas, same-origin only).
 
   var INVERT = 'invert(1) hue-rotate(180deg) brightness(1.05)';
+  // A server-rendered chart is a white sheet of paper with coloured series. A full
+  // inversion turns the paper pure black, which is darker than any Material 3 surface;
+  // a partial inversion lands it on the card tone and leaves the labels light.
+  var CHART = 'invert(0.8) hue-rotate(180deg)';
 
   // --- placeholder avatars -------------------------------------------------
   // A member without a profile photo gets the vendor's default tile: a bright
@@ -474,13 +478,12 @@
     return out;
   }
 
-  function imgShouldInvert(img) {
-    // A server-rendered chart (Léa's notes: GraphiqueEvolutionEtudiant.ovx) is a bitmap of
-    // a white sheet with coloured lines and labels: it is light by luminance, so the sample
-    // below would leave it white. Inverting it puts the sheet on the dark surface and the
-    // hue rotation keeps the series colour.
+  function isChart(img) {
     var src = (img.currentSrc || img.src || '').toLowerCase();
-    if (/graphi/.test(src)) return true;
+    return /graphi/.test(src);
+  }
+
+  function imgShouldInvert(img) {
     var s = imgStats(img);
     if (s) return s.lum < 0.42 && s.sat < 0.25;
     // Not decoded yet, or the canvas refused the pixels. The name is the only signal left,
@@ -630,6 +633,10 @@
     }
 
     if (alreadyInverted(cs)) return 0;
+    if (tag === 'IMG' && isChart(el)) {
+      el.style.setProperty('filter', CHART, 'important');
+      return 1;
+    }
     if (tag === 'SVG' ? svgIsMonochromeDark(el, view) : imgShouldInvert(el)) {
       el.style.setProperty('filter', INVERT, 'important');
       return 1;
