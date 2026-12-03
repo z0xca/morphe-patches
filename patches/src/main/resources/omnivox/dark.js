@@ -407,15 +407,41 @@
   // until it clears the photograph, and the photograph keeps its full height.
   function growForTitle(el) {
     var layout = photoLayout(el);
-    if (layout.photo <= 0.05 || layout.photo >= 0.9 || layout.title <= 0) return false;
-    if (layout.title >= layout.photo) return false;
-    var h = el.offsetHeight;
-    var delta = Math.round((layout.photo - layout.title) * h) + 8;
-    if (delta < 2 || delta > h) return false;
+    if (layout.photo <= 0.05 || layout.photo >= 0.9) return false;
     var card = el.parentNode;
     if (!card || !card.style) return false;
-    card.style.setProperty('min-height', Math.round(card.offsetHeight + delta) + 'px', 'important');
-    return true;
+    var grew = false;
+
+    // The vendor fits every picture into a shorter box with object-fit: cover, so a 16:9
+    // photograph loses a few pixels top and bottom, and the article shows more of it than
+    // the card does. The picture takes its own aspect ratio instead, and the card grows by
+    // the difference.
+    var imgs = photoImages(el);
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i];
+      var nw = img.naturalWidth, nh = img.naturalHeight;
+      if (!nw || !nh) continue;
+      var want = Math.round(img.getBoundingClientRect().width * nh / nw);
+      var have = Math.round(img.offsetHeight);
+      if (want <= have + 1 || want > img.getBoundingClientRect().width * 2) continue;
+      img.style.setProperty('height', want + 'px', 'important');
+      img.style.setProperty('max-height', 'none', 'important');
+      card.style.setProperty('min-height', Math.round(card.offsetHeight + (want - have)) + 'px', 'important');
+      grew = true;
+    }
+
+    // The vendor bottom-anchors the title over the picture's lower edge: lift the card until
+    // the text clears it.
+    var after = photoLayout(el);
+    if (after.title > 0 && after.title < after.photo) {
+      var h = el.offsetHeight;
+      var delta = Math.round((after.photo - after.title) * h) + 8;
+      if (delta >= 2 && delta <= h) {
+        card.style.setProperty('min-height', Math.round(card.offsetHeight + delta) + 'px', 'important');
+        grew = true;
+      }
+    }
+    return grew;
   }
 
   // The photograph's own rounded bottom corners were hidden by the vendor's gradient; with
