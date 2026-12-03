@@ -244,7 +244,19 @@
     var h = toHsl(c);
     if (h.s > 0.15 && isRedHue(h.h)) return cssColor(R.error);
     if (h.s > 0.15 && isGreenHue(h.h)) return cssColor(R.tertiary);
+    // A neutral tone the vendor used as secondary text (#666..#999) is the muted
+    // role in Material 3; anything darker is body text.
+    if (h.s <= 0.15 && lum(c) >= 0.10) return MUTED;
     return TEXT;
+  }
+
+  // The three places an icon can live, each with its own Material 3 role.
+  function chromeRole(el) {
+    for (var p = el.parentNode; p && p.nodeType === 1; p = p.parentNode) {
+      if (p.id === 'divFooter') return { color: R.primary, css: LINK };
+      if (p.id === 'divHeader') return { color: R.onSurface, css: TEXT };
+    }
+    return { color: R.onSurfaceVariant, css: MUTED };
   }
 
   // A gradient is a light surface when every visible colour stop is light.
@@ -421,15 +433,19 @@
     }
     if (!cs || cs.display === 'none') return 0;
 
-    // Mask layers are painted through background-color. A saturated tint is the
-    // vendor's module accent; in Material 3 an icon is on-surface-variant unless
-    // it is an action or a selected state, so it becomes the muted role. Neutral
-    // tints are already neutral icons and are left alone.
+    // Mask layers are painted through background-color, and a saturated tint is the
+    // vendor marking importance: the selected tab, the module icon, a category
+    // glyph. Material 3 gives each of those a chrome role — primary for the
+    // navigation bar's selected item, on-surface for an app bar action, and
+    // on-surface-variant for an icon inside content.
     if (cs.webkitMaskImage && cs.webkitMaskImage !== 'none') {
       var tint = parse(cs.backgroundColor);
-      if (tint && tint.a > 0.05 && toHsl(tint).s > 0.35 && !sameColor(tint, R.onSurfaceVariant)) {
-        el.style.setProperty('background-color', MUTED, 'important');
-        return 1;
+      if (tint && tint.a > 0.05 && toHsl(tint).s > 0.35) {
+        var role = chromeRole(el);
+        if (!sameColor(tint, role.color)) {
+          el.style.setProperty('background-color', role.css, 'important');
+          return 1;
+        }
       }
       return 0;
     }
@@ -452,10 +468,10 @@
 
     var fg = parse(cs.color);
     if (fg && fg.a > 0.05) {
-      // dark text, and any strongly coloured text: the vendor's accent headings,
-      // links and category labels carry meaning as a role, not as a hue.
+      // Dark text, muted text, and any strongly coloured text: the vendor's accent
+      // headings, links and category labels carry meaning as a role, not as a hue.
       var fh = toHsl(fg);
-      if (lum(fg) < 0.30 || fh.s > 0.45) {
+      if (lum(fg) < 0.42 || fh.s > 0.45) {
         el.style.setProperty('color', tag === 'A' ? LINK : lightText(fg), 'important');
       }
     }

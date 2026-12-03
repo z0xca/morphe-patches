@@ -28,6 +28,18 @@ body {
   color: var(--ovx-text, #e6e0e9) !important;
 }
 
+/* The vendor's own chrome, which the computed-style pass leaves alone because it is
+dark on purpose: a black app bar and a near-black tab bar. Material 3 puts the app
+bar on the background role (it is part of the page, not a surface) and the
+navigation bar on the container role. */
+#divHeader {
+  background-color: var(--ovx-bg, #141218) !important;
+}
+
+#divFooter {
+  background-color: var(--ovx-surface, #211f26) !important;
+}
+
 /* The SPA splash and the per-page loading mask are hardcoded #FFF with a
    background image. Keep the image, drop the white. */
 #divSplash,
