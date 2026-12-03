@@ -321,7 +321,7 @@
   // visible gradient. Direction and stop position are kept.
   // Returns null when there is nothing to do, so a repaint never rewrites the value it
   // just wrote (which would re-trigger the observer forever).
-  function scrimGradient(image, target) {
+  function scrimGradient(image, target, el) {
     var tokens = image.match(/rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}/g);
     if (!tokens || !tokens.length) return null;
     for (var i = 0; i < tokens.length; i++) {
@@ -339,10 +339,34 @@
     var head = image.slice(0, first);
     var pos = /(\d+(?:\.\d+)?)%/.exec(image.slice(end));
     var cut = pos ? parseFloat(pos[1]) : 70;
-    var clear = 'rgba(' + Math.round(target.r) + ',' + Math.round(target.g) + ','
-      + Math.round(target.b) + ',0)';
+    var tint = Math.round(target.r) + ',' + Math.round(target.g) + ',' + Math.round(target.b);
+    var clear = 'rgba(' + tint + ',0)';
     var solid = cssColor(target);
-    return head + clear + ' 0%, ' + clear + ' ' + cut + '%, ' + solid + ' ' + cut + '%)';
+
+    // A photograph that fills its box (the front page's leading article) has its title
+    // over the picture, so a hard edge would cut the text. It keeps a scrim, in the
+    // palette's colour instead of the vendor's black, which is what keeps white text
+    // legible on a bright photo.
+    if (photoFraction(el) >= 0.9) {
+      return head + clear + ' 0%, rgba(' + tint + ',0.45) 55%, rgba(' + tint + ',0.9) 100%)';
+    }
+    // A card with the photograph above the title: the body starts where the photograph
+    // ends, so there is no fade across the image and no band over the text.
+    var frac = photoFraction(el);
+    var at = frac > 0.05 ? Math.round(frac * 1000) / 10 : cut;
+    return head + clear + ' 0%, ' + clear + ' ' + at + '%, ' + solid + ' ' + at + '%)';
+  }
+
+  // How much of the element the photograph beside it covers: 1 for a full-bleed
+  // picture, about 0.7 for the "image on top, title below" card.
+  function photoFraction(el) {
+    var h = el.offsetHeight;
+    if (!h || !el.parentNode) return 0;
+    var best = 0;
+    for (var c = el.parentNode.firstElementChild; c; c = c.nextElementSibling) {
+      if (c.tagName === 'IMG' && c.offsetHeight > best) best = c.offsetHeight;
+    }
+    return best / h;
   }
 
   var SKIP_TAGS = {
@@ -570,7 +594,7 @@
         el.style.setProperty('background-color', PANEL, 'important');
         changed = 1;
       } else {
-        var scrim = scrimGradient(bgImage, scrimTarget(card, bg));
+        var scrim = scrimGradient(bgImage, scrimTarget(card, bg), el);
         if (scrim) {
           el.style.setProperty('background-image', scrim, 'important');
           changed = 1;
