@@ -402,6 +402,22 @@
     return out;
   }
 
+  // The vendor bottom-anchors the title block over the photograph's lower edge, so a long
+  // title starts above it. Rather than cut the picture, the card grows: the title moves down
+  // until it clears the photograph, and the photograph keeps its full height.
+  function growForTitle(el) {
+    var layout = photoLayout(el);
+    if (layout.photo <= 0.05 || layout.photo >= 0.9 || layout.title <= 0) return false;
+    if (layout.title >= layout.photo) return false;
+    var h = el.offsetHeight;
+    var delta = Math.round((layout.photo - layout.title) * h) + 8;
+    if (delta < 2 || delta > h) return false;
+    var card = el.parentNode;
+    if (!card || !card.style) return false;
+    card.style.setProperty('min-height', Math.round(card.offsetHeight + delta) + 'px', 'important');
+    return true;
+  }
+
   // The photograph's own rounded bottom corners were hidden by the vendor's gradient; with
   // a flat body they show as a separate tile, so they are squared off.
   function squarePhotoBottom(el) {
@@ -640,6 +656,7 @@
         el.style.setProperty('background-color', PANEL, 'important');
         changed = 1;
       } else {
+        growForTitle(el);
         var scrim = scrimGradient(bgImage, scrimTarget(card, bg), el);
         if (scrim) {
           el.style.setProperty('background-image', scrim, 'important');
