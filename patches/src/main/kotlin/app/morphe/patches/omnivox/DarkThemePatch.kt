@@ -175,34 +175,26 @@ private fun renamePackage(newId: String, newLabel: String) {
 }
 
 /**
- * Sets app_name in one values file, without replacing the rest of that file.
+ * Sets app_name in one values file of the APK, without replacing the rest of that file.
  *
- * A values file that the APK already has is decoded and edited in place. A locale the APK does
- * not have gets a new one-resource file. Writing the file directly when it already exists would
- * replace whatever else was decoded into it, which loses strings on the paths that decode
- * resources up front.
+ * Only a locale the APK actually ships is touched. A locale it does not have needs no override:
+ * Android falls back to the default app_name, which this patch already sets. Trying to create the
+ * missing file is what broke the first real run: resourceFile() hands back a File whose directory
+ * does not exist, and writeText throws FileNotFoundException.
  */
 private fun setLabel(path: String, label: String) {
-    val existing = try {
+    val xml = try {
         resourceXml(path)
     } catch (e: PatchException) {
-        null
-    }
-
-    if (existing == null) {
-        resourceFile(path, false).writeText(
-            """<?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">${xmlEscape(label)}</string></resources>
-""",
-        )
         return
     }
 
-    existing.use { xml ->
-        xml.elements("string")
+    xml.use { document ->
+        document.elements("string")
             .firstOrNull { it.attribute("name") == "app_name" }
             ?.text = label
     }
+}
 }
 
 private fun effectiveId(raw: String?): String {
@@ -221,8 +213,3 @@ private fun effectiveId(raw: String?): String {
 
 private fun effectiveLabel(raw: String?): String =
     raw?.trim().orEmpty().ifEmpty { STOCK_NAME }
-
-private fun xmlEscape(text: String): String = text
-    .replace("&", "&amp;")
-    .replace("<", "&lt;")
-    .replace(">", "&gt;")
