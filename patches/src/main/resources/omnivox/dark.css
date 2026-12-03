@@ -78,6 +78,13 @@ textarea::placeholder {
   color: var(--ovx-muted, #cac4d0) !important;
 }
 
+/* The vendor's action icons are coloured sprite bitmaps (the Mio "Actions" arrow is
+   a blue one), which cannot be recoloured like a mask. Material 3 paints an icon in
+   content with on-surface-variant, so they are desaturated rather than tinted. */
+.iconeTitre {
+  filter: grayscale(1) brightness(1.45);
+}
+
 /* Native sprites are dark glyphs on transparency, painted as background
    images. Inverting only the sprite layers keeps text and photos untouched;
    the hue rotation puts the few coloured glyphs back near their own hue. */

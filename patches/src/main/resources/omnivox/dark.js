@@ -264,14 +264,15 @@
     return h > 80 && h < 170;
   }
 
+  // Material 3 has one text colour per role: body text is on-surface, supporting text
+  // is on-surface-variant. The vendor tints course titles, counters and headings with a
+  // module or category colour, which on a dark page reads as a status it does not carry,
+  // so a coloured label takes the supporting tone. Only the very darkest neutral is body
+  // text; links are coloured by the caller.
   function lightText(c) {
     var h = toHsl(c);
-    if (h.s > 0.15 && isRedHue(h.h)) return cssColor(R.error);
-    if (h.s > 0.15 && isGreenHue(h.h)) return cssColor(R.tertiary);
-    // A neutral tone the vendor used as secondary text (#666..#999) is the muted
-    // role in Material 3; anything darker is body text.
-    if (h.s <= 0.15 && lum(c) >= 0.10) return MUTED;
-    return TEXT;
+    if (h.s <= 0.15 && lum(c) < 0.10) return TEXT;
+    return MUTED;
   }
 
   // The three places an icon can live, each with its own Material 3 role.
@@ -564,7 +565,15 @@
       var w = cs['border' + sides[s] + 'Width'];
       if (!w || w === '0px') continue;
       var bc = parse(cs['border' + sides[s] + 'Color']);
-      if (bc && bc.a > 0.05 && lum(bc) > 0.5) {
+      if (!bc || bc.a < 0.05) continue;
+      // Already one of ours: a saturated accent border (the tab bar's selection bar,
+      // #01CBFF) sits just under the light threshold, so testing luminance alone left
+      // it cyan. An accent border is a selected state, so it takes primary; a light
+      // neutral one is an outline.
+      if (sameColor(bc, R.primary) || sameColor(bc, R.outlineVariant)) continue;
+      if (toHsl(bc).s > 0.35) {
+        el.style.setProperty('border-' + sides[s].toLowerCase() + '-color', LINK, 'important');
+      } else if (lum(bc) > 0.5) {
         el.style.setProperty('border-' + sides[s].toLowerCase() + '-color', BORDER, 'important');
       }
     }
