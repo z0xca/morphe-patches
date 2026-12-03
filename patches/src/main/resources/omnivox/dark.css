@@ -1,0 +1,70 @@
+/* ============================================================================
+   Omnivox — always-dark theme, injected into the stock APK at onPageFinished.
+
+   Colours only. Nothing here changes layout, spacing, type size, viewport or
+   the vendor's own chrome: every rule either repaints a surface or sets a
+   colour. dark.js does the per-element work (inline attributes, light computed
+   backgrounds, pastel text) because the vendor pages carry thousands of
+   hardcoded light colours that no selector list can cover.
+
+   Palette: canvas is near-black (#0b0c0e), surfaces step up in small luminance
+   steps, text is off-white, and the only accent is the fixed link blue #8fb6ff.
+   The vendor's blue headings are deliberately turned neutral: on a dark page a
+   blue heading reads as a link.
+   ========================================================================== */
+
+html {
+  color-scheme: dark !important;
+  background-color: #0b0c0e !important;
+}
+
+body {
+  background-color: #0b0c0e !important;
+  color: #e6e8eb !important;
+}
+
+/* The SPA splash and the per-page loading mask are hardcoded #FFF with a
+   background image. Keep the image, drop the white. */
+#divSplash,
+#divChargementPage,
+#divWaiting,
+#divUnInstant {
+  background-color: #0b0c0e !important;
+}
+
+/* Selection and scrollbars follow the page, not the system light theme. */
+::selection {
+  background-color: #2b3a5c !important;
+  color: #f2f4f7 !important;
+}
+
+::-webkit-scrollbar {
+  background-color: #0b0c0e;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: #33383f;
+  border-radius: 8px;
+}
+
+/* Form controls that the vendor leaves at the platform default. */
+input,
+select,
+textarea {
+  background-color: #16191d !important;
+  color: #e6e8eb !important;
+  border-color: #2f343b !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #8b929c !important;
+}
+
+/* Native sprites are dark glyphs on transparency, painted as background
+   images. Inverting only the sprite layers keeps text and photos untouched;
+   the hue rotation puts the few coloured glyphs back near their own hue. */
+[class*="spriteClass"]:not([class*="Mask"]),
+[style*="GetSpriteImage"] {
+  filter: invert(1) hue-rotate(180deg) brightness(1.05);
+}
