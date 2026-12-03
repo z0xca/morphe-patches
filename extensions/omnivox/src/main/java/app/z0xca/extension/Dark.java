@@ -1,7 +1,12 @@
 package app.z0xca.extension;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.graphics.drawable.ColorDrawable;
 import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.WebView;
 
 import java.io.ByteArrayOutputStream;
@@ -72,6 +77,7 @@ public final class Dark {
             Context context = web.getContext();
             palette(context);
             web.setBackgroundColor(canvasColor);
+            paintWindow(context);
 
             String cssSource = asset(context, DIR + "dark.css");
             String jsSource = asset(context, DIR + "dark.js");
@@ -93,6 +99,55 @@ public final class Dark {
             });
         } catch (RuntimeException e) {
             Log.w(TAG, "inject failed", e);
+        }
+    }
+
+    /**
+     * The window around the WebView is not the page, and the page script cannot reach it. The
+     * vendor's activity layout frames the WebView with two {@code InsetFiller} views — the status
+     * bar area and the navigation bar area — painted {@code #000000}, so a themed page ends up
+     * pinned between two pure black bands. The window background itself is AppCompat.Light, which
+     * is the white frame visible until the first paint.
+     *
+     * Both are painted with the palette's background role: the bars are a continuation of the
+     * page, not a separate surface.
+     */
+    private static void paintWindow(Context context) {
+        Activity activity = activity(context);
+        if (activity == null) return;
+        try {
+            activity.getWindow().setBackgroundDrawable(new ColorDrawable(canvasColor));
+            paintInsetFillers(activity.findViewById(android.R.id.content), 0);
+        } catch (RuntimeException e) {
+            Log.d(TAG, "cannot paint the window: " + e);
+        }
+    }
+
+    private static Activity activity(Context context) {
+        for (int i = 0; context != null && i < 6; i++) {
+            if (context instanceof Activity) return (Activity) context;
+            if (!(context instanceof ContextWrapper)) return null;
+            context = ((ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
+    /**
+     * The insets are filled by the vendor's own {@code InsetFiller} view class, which sets its
+     * own height from the window insets; only its background is ours to change. Matched by class
+     * name so the vendor's id names are not required.
+     */
+    private static void paintInsetFillers(View view, int depth) {
+        if (view == null || depth > 8) return;
+        Class<?> type = view.getClass();
+        if (type != null && type.getName().endsWith("InsetFiller")) {
+            view.setBackgroundColor(canvasColor);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                paintInsetFillers(group.getChildAt(i), depth + 1);
+            }
         }
     }
 
