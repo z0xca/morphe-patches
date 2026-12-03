@@ -195,7 +195,6 @@ private fun setLabel(path: String, label: String) {
             ?.text = label
     }
 }
-}
 
 private fun effectiveId(raw: String?): String {
     val id = raw?.trim().orEmpty().ifEmpty { DEFAULT_ID }
