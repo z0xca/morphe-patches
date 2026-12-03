@@ -9,15 +9,22 @@
    computed style of every element and repainting only the colour channels.
 
    What it touches:
-     background-color   light  -> dark surface, hue hint kept
+     background-color   light  -> the Material 3 surface/container roles
      background-image   near-white gradients -> removed (colour only)
-     color              very dark text -> pastel of the same hue; links -> blue
-     border-color       light borders -> #2f343b
+     color              text -> on-surface, links -> primary, category hues ->
+                        error/tertiary/primary
+     border-color       light borders -> outline-variant
+     sprite masks       module accent tints -> primary
      bgcolor/text/link/vlink/alink attributes -> removed (legacy HTML)
 
    What it never touches: layout, box model, font, size, spacing, viewport,
-   position, vendor chrome, photographs. Monochrome artwork is filtered, never
+   vendor chrome, photographs. Monochrome artwork is filtered, never
    repainted: sprite layers by dark.css, icons and inline SVG here.
+
+   Palette: Material 3 dark scheme from the device's own theme colours, read by
+   the Java side and handed over as window.OVX_PALETTE (see the palette block).
+   Nothing here is a fixed colour except the Material error role, which the
+   wallpaper palette does not carry.
 
    Timing: the first pass runs when the script is inserted (onPageFinished) and
    the document is revealed at the end of it. After that the SPA swaps views in
@@ -42,9 +49,104 @@
   }
   window.__omnivoxDark = true;
 
-  var PANEL = '#15171b'; // gradient panels are raised surfaces, not page background
-  var LINK = '#8fb6ff';
-  var BORDER = '#2f343b';
+  // --- palette -------------------------------------------------------------
+  // Material 3 dark scheme, resolved from the device's own tonal palettes. The
+  // Java side reads android.R.color system_neutral1/neutral2/accent1/2/3 — the
+  // colour derivation the system makes from the wallpaper palette chosen in
+  // Settings > Wallpaper & style > Colors — and writes them to
+  // window.OVX_PALETTE. Those resources exist from Android 12; on older builds
+  // the Material 3 baseline ramps below are used, so the roles are identical
+  // and only the hue is fixed.
+  //
+  // A ramp is 13 colours indexed by the platform's tone index (0 = white,
+  // 1000 = black). rampRgb() walks to any MD3 tone between those stops.
+
+  var RAMP_INDEX = [0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
+
+  var BASELINE = {
+    n1: ['#ffffff', '#fefbff', '#f1f0f7', '#e2e2e9', '#c6c6cd', '#ababb1', '#909097',
+         '#76777d', '#5d5e64', '#45464c', '#2f3036', '#1a1b20', '#000000'],
+    n2: ['#ffffff', '#fefbff', '#f0f0fa', '#e1e2ec', '#c5c6d0', '#a9abb4', '#8f9099',
+         '#757780', '#5c5e67', '#44464f', '#2e3038', '#191b23', '#000000'],
+    a1: ['#ffffff', '#fefbff', '#eef0ff', '#d9e2ff', '#b0c6ff', '#94aae4', '#7a90c8',
+         '#6076ac', '#475d92', '#2f4578', '#152e60', '#001945', '#000000'],
+    a2: ['#ffffff', '#fefbff', '#eef0ff', '#dce2f9', '#c0c6dc', '#a4abc1', '#8a90a5',
+         '#70778b', '#575e71', '#404659', '#2a3042', '#151b2c', '#000000'],
+    a3: ['#ffffff', '#fffbff', '#ffebfa', '#fdd7fa', '#e0bbdd', '#c3a0c1', '#a886a6',
+         '#8c6d8c', '#725572', '#593d59', '#412742', '#2a122c', '#000000']
+  };
+
+  function rampRgb(ramp, tone) {
+    var idx = (100 - tone) * 10;
+    var hi = 0;
+    while (hi < RAMP_INDEX.length - 1 && RAMP_INDEX[hi] < idx) hi++;
+    var b = parse(ramp[hi]);
+    if (!b) b = { r: 0, g: 0, b: 0, a: 1 };
+    if (hi === 0 || RAMP_INDEX[hi] === idx) return b;
+    var a = parse(ramp[hi - 1]);
+    if (!a) return b;
+    var f = (idx - RAMP_INDEX[hi - 1]) / (RAMP_INDEX[hi] - RAMP_INDEX[hi - 1]);
+    return { r: a.r + (b.r - a.r) * f, g: a.g + (b.g - a.g) * f, b: a.b + (b.b - a.b) * f, a: 1 };
+  }
+
+  function cssColor(c) {
+    return 'rgb(' + Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b) + ')';
+  }
+
+  function sameColor(a, b) {
+    return a && b && Math.abs(a.r - b.r) < 1.5 && Math.abs(a.g - b.g) < 1.5
+      && Math.abs(a.b - b.b) < 1.5;
+  }
+
+  var PAL = window.OVX_PALETTE || BASELINE;
+  var N1 = PAL.n1 || BASELINE.n1;
+  var N2 = PAL.n2 || BASELINE.n2;
+  var A1 = PAL.a1 || BASELINE.a1;
+  var A2 = PAL.a2 || BASELINE.a2;
+  var A3 = PAL.a3 || BASELINE.a3;
+
+  // Material 3 dark roles, by tone:
+  //   background 6, containers 12/17, on-surface 90, variant 80, outline 50/30,
+  //   primary 80 with container 30, tertiary 80 with container 30.
+  var R = {
+    bg: rampRgb(N1, 6),
+    surface: rampRgb(N1, 12),
+    surfaceHigh: rampRgb(N1, 17),
+    onSurface: rampRgb(N1, 90),
+    onSurfaceVariant: rampRgb(N2, 80),
+    outline: rampRgb(N2, 50),
+    outlineVariant: rampRgb(N2, 30),
+    primary: rampRgb(A1, 80),
+    primaryContainer: rampRgb(A1, 30),
+    onPrimaryContainer: rampRgb(A1, 90),
+    tertiary: rampRgb(A3, 80),
+    tertiaryContainer: rampRgb(A3, 30),
+    secondary: rampRgb(A2, 80),
+    // The wallpaper palette carries no error ramp; these are Material's own
+    // dark-scheme error values and are the same on every device.
+    error: { r: 242, g: 184, b: 181, a: 1 },
+    errorContainer: { r: 140, g: 29, b: 24, a: 1 }
+  };
+
+  var TEXT = cssColor(R.onSurface);
+  var MUTED = cssColor(R.onSurfaceVariant);
+  var PANEL = cssColor(R.surface); // gradient panels are containers, not canvas
+  var LINK = cssColor(R.primary);
+  var BORDER = cssColor(R.outlineVariant);
+
+  function applyPaletteVars(doc) {
+    var s = doc.documentElement.style;
+    s.setProperty('--ovx-bg', cssColor(R.bg));
+    s.setProperty('--ovx-surface', PANEL);
+    s.setProperty('--ovx-surface-high', cssColor(R.surfaceHigh));
+    s.setProperty('--ovx-text', TEXT);
+    s.setProperty('--ovx-muted', MUTED);
+    s.setProperty('--ovx-link', LINK);
+    s.setProperty('--ovx-border', BORDER);
+    s.setProperty('--ovx-outline', cssColor(R.outline));
+    s.setProperty('--ovx-primary-container', cssColor(R.primaryContainer));
+    s.setProperty('--ovx-on-primary-container', cssColor(R.onPrimaryContainer));
+  }
 
   // --- colour helpers ------------------------------------------------------
 
@@ -94,52 +196,55 @@
     return { h: h, s: s, l: l };
   }
 
-  function hsl(h, s, l, a) {
-    h = ((h % 360) + 360) % 360;
-    var c = (1 - Math.abs(2 * l - 1)) * s;
-    var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-    var m = l - c / 2;
-    var r = 0, g = 0, b = 0;
-    if (h < 60) { r = c; g = x; }
-    else if (h < 120) { r = x; g = c; }
-    else if (h < 180) { g = c; b = x; }
-    else if (h < 240) { g = x; b = c; }
-    else if (h < 300) { r = x; b = c; }
-    else { r = c; b = x; }
-    r = Math.round((r + m) * 255);
-    g = Math.round((g + m) * 255);
-    b = Math.round((b + m) * 255);
-    return a === undefined || a >= 1
-      ? 'rgb(' + r + ',' + g + ',' + b + ')'
-      : 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+  // A light surface becomes a Material 3 one, and the vendor's hierarchy is kept
+  // by keeping its direction: the lighter the original, the higher the container
+  // step. The white card is the raised container, the page background sits on the
+  // canvas, and a band the vendor drew darker than the page lands between them.
+  // A coloured surface is a category chip or band, not a neutral surface, so it
+  // keeps its meaning in the container role of its hue family.
+  //
+  // Which backgrounds are a themed surface at all: anything light, and anything
+  // strongly coloured — a category band keeps its meaning in a container role even
+  // when the vendor painted it mid-dark (#00864E is not light by luminance, but it
+  // is a category colour all the same).
+  function isThemedSurface(c) {
+    if (lum(c) > 0.42) return true;
+    return c.a >= 0.95 && toHsl(c).s > 0.35;
   }
 
-  // A light surface becomes a dark one; the darker the original, the higher
-  // the step, so a page's own hierarchy survives (page < card < row).
   function darkSurface(c) {
-    if (c.a < 0.95) return 'rgba(255,255,255,' + Math.min(0.08, 0.03 + c.a * 0.05).toFixed(3) + ')';
+    if (c.a < 0.95) {
+      return 'rgba(' + Math.round(R.onSurface.r) + ',' + Math.round(R.onSurface.g) + ','
+        + Math.round(R.onSurface.b) + ',' + Math.min(0.08, 0.03 + c.a * 0.05).toFixed(3) + ')';
+    }
     var l = lum(c);
-    var step = l >= 0.96 ? 0.035 : l >= 0.88 ? 0.07 : l >= 0.72 ? 0.10 : 0.13;
     var h = toHsl(c);
-    return hsl(h.h, Math.min(h.s, 0.16), step);
+    if (h.s > 0.22) {
+      if (h.h < 45 || h.h > 330) return cssColor(R.errorContainer);
+      if (h.h > 80 && h.h < 170) return cssColor(R.tertiaryContainer);
+      return cssColor(R.primaryContainer);
+    }
+    return cssColor(rampRgb(N1, l >= 0.96 ? 17 : l >= 0.88 ? 12 : l >= 0.72 ? 8 : 6));
   }
 
-  // Dark text becomes light text. Only two kinds keep their hue:
-  //   links            -> the theme's own link blue
-  //   red/orange/green -> errors, warnings, success, schedule categories
-  // Everything else, including the vendor's blue page titles (.Gen_TitrePageModule
-  // #0169b0), goes neutral off-white: on a dark page a blue heading reads as a
-  // link, which is exactly the confusion this rule removes.
-  var TEXT = '#e6e8eb';
+  // One foreground role per meaning: text is on-surface, links are primary, and
+  // the vendor's category hues keep their meaning (red/orange -> error,
+  // green -> tertiary). Everything else the vendor tinted with a module accent —
+  // headings, counters, page titles — is text, so it takes on-surface: in
+  // Material 3 an accent in body text reads as a link.
+  function isRedHue(h) {
+    return h < 45 || h > 330;
+  }
 
-  function keepHue(h) {
-    return h < 45 || h > 330 || (h > 80 && h < 170);
+  function isGreenHue(h) {
+    return h > 80 && h < 170;
   }
 
   function lightText(c) {
     var h = toHsl(c);
-    if (!keepHue(h.h) || h.s < 0.15) return TEXT;
-    return hsl(h.h, Math.min(h.s, 0.55), 0.80);
+    if (h.s > 0.15 && isRedHue(h.h)) return cssColor(R.error);
+    if (h.s > 0.15 && isGreenHue(h.h)) return cssColor(R.tertiary);
+    return TEXT;
   }
 
   // A gradient is a light surface when every visible colour stop is light.
@@ -315,15 +420,25 @@
       return 0;
     }
     if (!cs || cs.display === 'none') return 0;
-    // mask layers are painted by background-color with the theme colour:
-    // recolouring them would break the vendor's iconography
-    if (cs.webkitMaskImage && cs.webkitMaskImage !== 'none') return 0;
+
+    // Mask layers are painted through background-color. A saturated tint is the
+    // vendor's module accent; in Material 3 an icon is on-surface-variant unless
+    // it is an action or a selected state, so it becomes the muted role. Neutral
+    // tints are already neutral icons and are left alone.
+    if (cs.webkitMaskImage && cs.webkitMaskImage !== 'none') {
+      var tint = parse(cs.backgroundColor);
+      if (tint && tint.a > 0.05 && toHsl(tint).s > 0.35 && !sameColor(tint, R.onSurfaceVariant)) {
+        el.style.setProperty('background-color', MUTED, 'important');
+        return 1;
+      }
+      return 0;
+    }
 
     var changed = 0;
     var bg = parse(cs.backgroundColor);
     var bgImage = cs.backgroundImage || 'none';
 
-    if (bg && bg.a > 0.05 && lum(bg) > 0.42) {
+    if (bg && bg.a > 0.05 && isThemedSurface(bg)) {
       el.style.setProperty('background-color', darkSurface(bg), 'important');
       changed = 1;
     }
@@ -336,8 +451,13 @@
     }
 
     var fg = parse(cs.color);
-    if (fg && fg.a > 0.05 && lum(fg) < 0.30) {
-      el.style.setProperty('color', tag === 'A' ? LINK : lightText(fg), 'important');
+    if (fg && fg.a > 0.05) {
+      // dark text, and any strongly coloured text: the vendor's accent headings,
+      // links and category labels carry meaning as a role, not as a hue.
+      var fh = toHsl(fg);
+      if (lum(fg) < 0.30 || fh.s > 0.45) {
+        el.style.setProperty('color', tag === 'A' ? LINK : lightText(fg), 'important');
+      }
     }
 
     var sides = ['Top', 'Right', 'Bottom', 'Left'];
@@ -495,6 +615,7 @@
 
   function paintDocument(doc) {
     if (!doc || !doc.documentElement) return 0;
+    applyPaletteVars(doc);
     stripAttributes(doc);
     return paintSubtree(doc.documentElement);
   }

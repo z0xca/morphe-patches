@@ -4,23 +4,28 @@
    Colours only. Nothing here changes layout, spacing, type size, viewport or
    the vendor's own chrome: every rule either repaints a surface or sets a
    colour. dark.js does the per-element work (inline attributes, light computed
-   backgrounds, pastel text) because the vendor pages carry thousands of
-   hardcoded light colours that no selector list can cover.
+   backgrounds, text roles) because the vendor pages carry thousands of hardcoded
+   light colours that no selector list can cover.
 
-   Palette: canvas is near-black (#0b0c0e), surfaces step up in small luminance
-   steps, text is off-white, and the only accent is the fixed link blue #8fb6ff.
-   The vendor's blue headings are deliberately turned neutral: on a dark page a
-   blue heading reads as a link.
+   Palette: Material 3 dark scheme, taken from the device's own theme colours
+   (Wallpaper & style > Colors), so the app follows the wallpaper like the rest
+   of the system. dark.js reads the system tonal palettes, resolves the MD3 roles
+   below and writes them as custom properties on the document element; the
+   fallbacks here are the Material 3 baseline dark scheme, used for the instant
+   before that happens and on Android builds without the system palettes.
+
+   Roles: background, surface, surface-high, primary/primary-container,
+   on-surface, on-surface-variant, outline, outline-variant, error.
    ========================================================================== */
 
 html {
   color-scheme: dark !important;
-  background-color: #0b0c0e !important;
+  background-color: var(--ovx-bg, #141218) !important;
 }
 
 body {
-  background-color: #0b0c0e !important;
-  color: #e6e8eb !important;
+  background-color: var(--ovx-bg, #141218) !important;
+  color: var(--ovx-text, #e6e0e9) !important;
 }
 
 /* The SPA splash and the per-page loading mask are hardcoded #FFF with a
@@ -29,21 +34,21 @@ body {
 #divChargementPage,
 #divWaiting,
 #divUnInstant {
-  background-color: #0b0c0e !important;
+  background-color: var(--ovx-bg, #141218) !important;
 }
 
 /* Selection and scrollbars follow the page, not the system light theme. */
 ::selection {
-  background-color: #2b3a5c !important;
-  color: #f2f4f7 !important;
+  background-color: var(--ovx-primary-container, #4f378b) !important;
+  color: var(--ovx-on-primary-container, #eaddff) !important;
 }
 
 ::-webkit-scrollbar {
-  background-color: #0b0c0e;
+  background-color: var(--ovx-bg, #141218);
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: #33383f;
+  background-color: var(--ovx-outline-variant, #49454f);
   border-radius: 8px;
 }
 
@@ -51,14 +56,14 @@ body {
 input,
 select,
 textarea {
-  background-color: #16191d !important;
-  color: #e6e8eb !important;
-  border-color: #2f343b !important;
+  background-color: var(--ovx-surface, #211f26) !important;
+  color: var(--ovx-text, #e6e0e9) !important;
+  border-color: var(--ovx-outline, #938f99) !important;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: #8b929c !important;
+  color: var(--ovx-muted, #cac4d0) !important;
 }
 
 /* Native sprites are dark glyphs on transparency, painted as background
